@@ -1,0 +1,46 @@
+# docker compose up -d --build
+# Avant le premier lancement :  echo 'un-mot-de-passe-solide' > deploy/web-password.txt
+# (ou retirez le secret : l'interface demandera de créer le mot de passe à la première visite).
+services:
+  torrentlinker:
+    build: .
+    image: torrentlinker-ng:latest
+    container_name: torrentlinker
+    # même UID:GID que le propriétaire de vos fichiers et que votre client torrent
+    user: "${TL_UID:-1000}:${TL_GID:-1000}"
+    ports:
+      - "${TL_BIND_ADDRESS:-127.0.0.1}:8787:8787"
+    environment:
+      TL_WEB_PASSWORD_FILE: /run/secrets/web_password
+      TL_SECURE_COOKIE: "${TL_SECURE_COOKIE:-0}"   # 1 derrière HTTPS
+      TL_ROOT_PATH: "${TL_ROOT_PATH:-}"           # ex. /torrentlinker derrière un proxy
+      TZ: Europe/Paris
+    secrets:
+      - web_password
+    volumes:
+      - torrentlinker_config:/config
+      # Montez vos données au MÊME chemin que dans le conteneur du client torrent :
+      # aucune correspondance de chemins n'est alors nécessaire.
+      - ${TL_DATA:-/srv/data}:/data
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  # Exemple de client dans la même pile (décommentez pour l'utiliser) :
+  # qbittorrent:
+  #   image: lscr.io/linuxserver/qbittorrent:latest
+  #   environment: { PUID: "1000", PGID: "1000", TZ: Europe/Paris, WEBUI_PORT: "8080" }
+  #   volumes:
+  #     - qbittorrent_config:/config
+  #     - ${TL_DATA:-/srv/data}:/data
+  #   ports: ["8080:8080", "6881:6881", "6881:6881/udp"]
+  #   restart: unless-stopped
+
+secrets:
+  web_password:
+    file: ./deploy/web-password.txt
+
+volumes:
+  torrentlinker_config:
+  # qbittorrent_config:

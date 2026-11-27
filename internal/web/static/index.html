@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TorrentLinker</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e8590c'/%3E%3Cpath d='M9 16a5 5 0 0 1 5-5h2v3h-2a2 2 0 0 0 0 4h2v3h-2a5 5 0 0 1-5-5zm14 0a5 5 0 0 1-5 5h-2v-3h2a2 2 0 0 0 0-4h-2v-3h2a5 5 0 0 1 5 5z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form class="login-card" id="login-form">
+    <div class="brand big"><span class="logo"></span>TorrentLinker</div>
+    <p id="login-hint" class="muted"></p>
+    <input type="password" id="login-password" placeholder="Mot de passe" autocomplete="current-password" required>
+    <input type="password" id="login-confirm" placeholder="Confirmez le mot de passe" autocomplete="new-password" hidden>
+    <button class="btn primary" type="submit" id="login-submit">Se connecter</button>
+    <p class="error" id="login-error"></p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <aside class="sidebar">
+    <div class="brand"><span class="logo"></span>TorrentLinker</div>
+    <nav>
+      <a href="#/" data-route="dashboard"><i>◎</i>Tableau de bord</a>
+      <a href="#/library" data-route="library"><i>▤</i>Bibliothèque</a>
+      <a href="#/review" data-route="review"><i>✓</i>Correspondances <b id="nav-review" class="pill" hidden></b></a>
+      <a href="#/uploads" data-route="uploads"><i>⇪</i>Uploads C411 <b id="nav-uploads" class="pill" hidden></b></a>
+      <a href="#/torrents" data-route="torrents"><i>⇅</i>Torrents</a>
+      <a href="#/search" data-route="search"><i>⌕</i>Recherche</a>
+      <a href="#/settings" data-route="settings"><i>⚙</i>Réglages</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div id="engine-state" class="engine-state"></div>
+      <div class="row gap">
+        <button class="btn ghost small" id="theme-toggle" title="Thème clair / sombre">☾</button>
+        <button class="btn ghost small" id="logout">Déconnexion</button>
+      </div>
+      <div class="muted tiny" id="version"></div>
+    </div>
+  </aside>
+  <main id="view"></main>
+</div>
+<div id="drawer" class="drawer" hidden><div class="drawer-panel"><button class="drawer-close" id="drawer-close">×</button><div id="drawer-body"></div></div></div>
+<div id="toasts" class="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>
