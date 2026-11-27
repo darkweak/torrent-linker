@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -40,7 +41,7 @@ func (q *QBit) login(ctx context.Context) error {
 	form := url.Values{"username": {q.user}, "password": {q.pass}}
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, q.url("auth/login"), strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Referer", q.base.String())
+	q.setHost(ctx, req)
 	resp, err := q.http.Do(req)
 	if err != nil {
 		return err
@@ -50,11 +51,66 @@ func (q *QBit) login(ctx context.Context) error {
 	if resp.StatusCode == 403 {
 		return errors.New("qBittorrent: IP bannie après trop d'échecs de connexion")
 	}
-	if resp.StatusCode != 200 || strings.TrimSpace(string(body)) == "Fails." {
-		return errors.New("qBittorrent: identifiants refusés")
+	text := strings.TrimSpace(string(body))
+	switch {
+	case resp.StatusCode == 200 && text == "Fails.":
+		return errors.New("qBittorrent: identifiants refusés (nom d'utilisateur ou mot de passe incorrect)")
+	case resp.StatusCode == 401 && text == "Fails.":
+		return errors.New("qBittorrent: identifiants refusés (nom d'utilisateur ou mot de passe incorrect)")
+	case resp.StatusCode == 404:
+		return fmt.Errorf("qBittorrent: API introuvable à %s (vérifiez l'adresse : http(s)://hôte:port, sans /api/v2 ni #)", q.url("auth/login"))
+	case resp.StatusCode == 400 || resp.StatusCode == 401:
+		return fmt.Errorf("qBittorrent: connexion refusée (HTTP %d %s) — probablement la validation de l'en-tête Host ou la protection CSRF de qBittorrent : désactivez-les dans Options › WebUI, ou ajoutez cet hôte au domaine du serveur", resp.StatusCode, text)
+	case resp.StatusCode != 200:
+		return fmt.Errorf("qBittorrent: connexion refusée (HTTP %d %s)", resp.StatusCode, text)
 	}
 	q.loggedIn = true
 	return nil
+}
+
+// setHost sets the Referer qBittorrent's CSRF check wants. qBittorrent rejects
+// a Host header that is not a valid DNS name, such as a Docker service name
+// with underscores ("my_qbittorrent"), with HTTP 401 before checking the
+// credentials. For such names the request still connects by name but presents
+// the resolved IP as Host and Referer.
+func (q *QBit) setHost(ctx context.Context, req *http.Request) {
+	ref := *q.base
+	if name := q.base.Hostname(); !validHostname(name) {
+		if addrs, err := net.DefaultResolver.LookupIPAddr(ctx, name); err == nil && len(addrs) > 0 {
+			ip := addrs[0].IP.String()
+			if port := q.base.Port(); port != "" {
+				ref.Host = net.JoinHostPort(ip, port)
+			} else if strings.Contains(ip, ":") {
+				ref.Host = "[" + ip + "]"
+			} else {
+				ref.Host = ip
+			}
+			req.Host = ref.Host
+		}
+	}
+	req.Header.Set("Referer", ref.String())
+}
+
+// validHostname reports whether name is an IP address or a hostname made of
+// letters, digits, hyphens and dots only.
+func validHostname(name string) bool {
+	if net.ParseIP(name) != nil {
+		return true
+	}
+	if name == "" || len(name) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(strings.TrimSuffix(name, "."), ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // do sends a request, logging in first or again when the session expired.
@@ -80,7 +136,7 @@ func (q *QBit) do(ctx context.Context, method, p string, body func() (io.Reader,
 		if ctype != "" {
 			req.Header.Set("Content-Type", ctype)
 		}
-		req.Header.Set("Referer", q.base.String())
+		q.setHost(ctx, req)
 		resp, err := q.http.Do(req)
 		if err != nil {
 			return nil, 0, err
