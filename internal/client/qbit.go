@@ -48,21 +48,14 @@ func (q *QBit) login(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode == 403 {
-		return errors.New("qBittorrent: IP bannie après trop d'échecs de connexion")
-	}
-	text := strings.TrimSpace(string(body))
+	// 4.x and 5.0/5.1 answer 200 "Ok." (or 200 "Fails."); 5.2+ answers 204 No Content on success.
 	switch {
-	case resp.StatusCode == 200 && text == "Fails.":
-		return errors.New("qBittorrent: identifiants refusés (nom d'utilisateur ou mot de passe incorrect)")
-	case resp.StatusCode == 401 && text == "Fails.":
-		return errors.New("qBittorrent: identifiants refusés (nom d'utilisateur ou mot de passe incorrect)")
-	case resp.StatusCode == 404:
-		return fmt.Errorf("qBittorrent: API introuvable à %s (vérifiez l'adresse : http(s)://hôte:port, sans /api/v2 ni #)", q.url("auth/login"))
-	case resp.StatusCode == 400 || resp.StatusCode == 401:
-		return fmt.Errorf("qBittorrent: connexion refusée (HTTP %d %s) — probablement la validation de l'en-tête Host ou la protection CSRF de qBittorrent : désactivez-les dans Options › WebUI, ou ajoutez cet hôte au domaine du serveur", resp.StatusCode, text)
-	case resp.StatusCode != 200:
-		return fmt.Errorf("qBittorrent: connexion refusée (HTTP %d %s)", resp.StatusCode, text)
+	case resp.StatusCode == 403:
+		return errors.New("qBittorrent: IP bannie après trop d'échecs de connexion")
+	case resp.StatusCode == 401 || strings.TrimSpace(string(body)) == "Fails.":
+		return errors.New("qBittorrent: identifiants refusés")
+	case resp.StatusCode < 200 || resp.StatusCode >= 300:
+		return fmt.Errorf("qBittorrent: connexion refusée (HTTP %d)", resp.StatusCode)
 	}
 	q.loggedIn = true
 	return nil
