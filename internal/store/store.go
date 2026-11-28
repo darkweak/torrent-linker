@@ -83,11 +83,18 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(4)
+	st := &Store{DB: db}
+	// Refuse to write to a damaged file: further writes can spread the damage.
+	if err := st.QuickCheck(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("vérification d'intégrité: %w", err)
+	}
 	if _, err := db.Exec(schema); err != nil {
+		db.Close()
 		return nil, fmt.Errorf("schéma: %w", err)
 	}
-	st := &Store{DB: db}
 	if err := st.migrateUploads(); err != nil {
+		db.Close()
 		return nil, fmt.Errorf("schéma uploads: %w", err)
 	}
 	return st, nil

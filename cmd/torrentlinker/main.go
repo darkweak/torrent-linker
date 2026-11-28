@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -61,9 +62,13 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
 
 	configDir := env("TL_CONFIG_DIR", "/config")
+	backupDir := filepath.Join(configDir, "backups")
 	st, err := store.Open(filepath.Join(configDir, "torrentlinker.db"))
 	if err != nil {
 		log.Error("base de données", "err", err)
+		if list, _ := store.Backups(backupDir); len(list) > 0 {
+			log.Error("restaurez la dernière sauvegarde : arrêtez le conteneur, supprimez torrentlinker.db, -wal et -shm, puis copiez la sauvegarde en torrentlinker.db", "sauvegarde", list[0])
+		}
 		os.Exit(1)
 	}
 	defer st.Close()
@@ -99,6 +104,13 @@ func main() {
 	eng := engine.New(st, configDir, log)
 	eng.Start(ctx)
 
+	if keep, err := strconv.Atoi(env("TL_BACKUP_KEEP", "7")); err != nil || keep < 0 {
+		log.Error("TL_BACKUP_KEEP invalide", "valeur", os.Getenv("TL_BACKUP_KEEP"))
+		os.Exit(1)
+	} else if keep > 0 {
+		go backupLoop(ctx, st, backupDir, keep, log)
+	}
+
 	addr := env("TL_LISTEN", ":"+env("TL_WEB_PORT", "8787"))
 	srv := &http.Server{
 		Addr:              addr,
@@ -119,6 +131,31 @@ func main() {
 	defer cancel()
 	srv.Shutdown(shutdown)
 	eng.Stop()
+}
+
+// backupLoop snapshots the database once a day, picking up where the previous
+// run left off so frequent restarts do not churn the rotation.
+func backupLoop(ctx context.Context, st *store.Store, dir string, keep int, log *slog.Logger) {
+	const every = 24 * time.Hour
+	wait := time.Until(store.LastBackup(dir).Add(every))
+	for {
+		if wait > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+			}
+		}
+		wait = every
+		name, err := st.Backup(dir, keep)
+		if err != nil {
+			log.Error("sauvegarde de la base", "err", err)
+			st.Log("error", "Sauvegarde de la base impossible : "+err.Error(), 0)
+			wait = time.Hour // retry sooner, without touching existing snapshots
+			continue
+		}
+		log.Info("base sauvegardée", "fichier", name)
+	}
 }
 
 func healthcheck() int {

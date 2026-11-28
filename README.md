@@ -55,6 +55,13 @@ L'image tourne sous l'UID:GID donné par `user:` (1000:1000 par défaut). Prenez
 | `TL_CONFIG_DIR` | `/config` | Dossier de la base et des `.torrent`. |
 | `TL_WEB_PORT` / `TL_LISTEN` | `8787` | Port ou adresse d'écoute. |
 | `TL_LOG_LEVEL=debug` | `info` | Journaux détaillés. |
+| `TL_BACKUP_KEEP` | `7` | Nombre de sauvegardes quotidiennes de la base gardées dans `/config/backups` (`0` désactive). |
+
+### Sauvegardes et intégrité
+
+Au démarrage, TorrentLinker vérifie la base (`PRAGMA quick_check`) et refuse de démarrer si elle est endommagée, plutôt que d'y écrire. Une fois par jour, il en écrit une copie cohérente dans `/config/backups` (`VACUUM INTO`, sans arrêt du service). Une base qui échoue à la vérification n'est jamais sauvegardée : les bonnes copies restent dans la rotation.
+
+Pour restaurer : arrêtez le conteneur, supprimez `torrentlinker.db`, `torrentlinker.db-wal` et `torrentlinker.db-shm`, copiez la sauvegarde voulue en `torrentlinker.db`, puis relancez. Pour une copie hors machine, sauvegardez `/config/backups` plutôt que la base vivante.
 
 ## Fonctionnement
 
