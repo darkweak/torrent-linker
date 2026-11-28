@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -74,5 +75,31 @@ func TestOpenRefusesCorruptDB(t *testing.T) {
 		t.Fatal("corrupt database opened without error")
 	} else if !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("expected quick_check to report corruption, got %v", err)
+	}
+}
+
+// Large sorts must not need a temp file: the container's /tmp is read-only.
+func TestLargeSortWithoutTempDir(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	big := strings.Repeat("x", 50000)
+	for i := 0; i < 300; i++ {
+		st.DB.Exec(`INSERT INTO activity(at,level,message) VALUES(?,?,?)`, i, "info", big)
+	}
+	t.Setenv("TMPDIR", "/nonexistent-readonly")
+	rows, err := st.DB.Query(`SELECT message FROM activity WHERE level='info' ORDER BY at DESC LIMIT 500`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		n++
+	}
+	if err := rows.Err(); err != nil || n != 300 {
+		t.Fatalf("sort spilled to disk: %d rows, %v", n, err)
 	}
 }
